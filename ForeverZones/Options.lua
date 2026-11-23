@@ -8,7 +8,7 @@ local window
 
 local function Build()
     local db = ns.db
-    window = K.Window("ForeverZonesOptions", "ForeverZones", 430, 388)
+    window = K.Window("ForeverZonesOptions", "ForeverZones", 430, 412)
     local x, y = 16, -42
     y = K.Para(window, "The type of place you're in (Forest, Desert, Stronghold...) and the type of creature you target (Beast, Undead, Elemental...), in the middle of the screen, for choosing what to wear. Out of combat only.", x, y, 396)
     K.Header(window, "Zone type", x, y)
@@ -34,6 +34,11 @@ local function Build()
         function() return db.mob ~= false end,
         function(checked) db.mob = checked ns.Refresh() end,
         "Not for players or their pets. The zone's type shows above it.")
+    y = y - 24
+    K.Check(window, "Keep it up while it's my target", x, y,
+        function() return db.stay ~= false end,
+        function(checked) db.stay = checked ns.Refresh() end,
+        "On: the creature's type stays until you drop the target or a fight starts. Off: it shows for a few seconds, like the zone's.")
     y = y - 24
     K.Check(window, "Friendly creatures too", x, y,
         function() return db.friendly == true end,

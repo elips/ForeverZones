@@ -11,7 +11,8 @@ Works for every class. Out of combat only: nothing shows during a fight.
 
 - The zone's type shows for 5 seconds whenever the type of place changes: a new zone, walking into a town or a dungeon, or passing over places on a flight path.
 - While you stay there, it shows again for 5 seconds every 30 seconds.
-- Target a creature you can attack and its type shows under the zone's type for 5 seconds, so both are in front of you at once. Not for players or their pets.
+- Target a creature you can attack and its type shows under the zone's type, so both are in front of you at once. The creature's type stays for as long as it's your target (a setting makes it 5 seconds, like the zone's). Not for players, their pets or corpses.
+- A fight ends with a creature still targeted: its type comes back.
 - Walk into somewhere new during a fight and it shows when the fight ends.
 
 ## Commands
@@ -21,13 +22,13 @@ Works for every class. Out of combat only: nothing shows during a fight.
 | `/fz` | Opens the settings |
 | `/fz where` | Says in chat what type of place this is, and which names it was found by |
 | `/fz test` | Shows both lines for a few seconds |
-| `/fz move` | A blue box where the lines show: drag it, then `/fz move` again |
+| `/fz move` | A blue box where the lines show: drag it, then `/fz move` again. While you drag, it lines up with the middle of the screen and with the other addons' frames (a green line shows what it lined up with); hold Shift to place it freely. |
 | `/fz reset` | Settings and position back to how they came |
 
 ## Settings
 
 - Zone type: on or off; whether it comes back while you're there, and how often (15 to 300 seconds).
-- Creature type: on or off; whether friendly creatures (vendors, guards) count too.
+- Creature type: on or off; whether it stays while the creature is your target; whether friendly creatures (vendors, guards) count too.
 - How long the lines stay (2 to 15 seconds) and the text size.
 
 ## Where the zone types come from

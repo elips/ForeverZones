@@ -8,8 +8,10 @@
 --                     then for a few seconds every half minute while you're
 --                     out of combat.
 --   the mob's type    Beast, Undead, Elemental... Shown under it when you
---                     target a creature out of combat (with the zone's type
---                     above, so both are in front of you at once).
+--                     target a creature out of combat, and for as long as
+--                     you keep it targeted (or for a few seconds only: a
+--                     setting). The zone's type shows above it for a few
+--                     seconds, so both are in front of you at once.
 --
 -- Never in combat. The lists of which places are which type are in Data.lua.
 -- /fz opens the settings; /fz where says what this place is.
@@ -19,7 +21,7 @@ local K = ns.K
 
 K.title = "ForeverZones"
 
-local DEFAULTS = { zone = true, again = true, mob = true, friendly = false, every = 30, seconds = 5, size = 24 }
+local DEFAULTS = { zone = true, again = true, mob = true, stay = true, friendly = false, every = 30, seconds = 5, size = 24 }
 local SPOT = { "CENTER", "CENTER", 0, 256 }
 local FADE_IN, FADE_OUT = 0.2, 0.6
 
@@ -287,6 +289,11 @@ local function MobType()
     if not K.Bool(UnitExists("target"), false) then
         return nil
     end
+    -- Not a corpse.
+    local dead = rawget(_G, "UnitIsDead")
+    if dead and K.Bool(dead("target"), false) then
+        return nil
+    end
     -- Not players, and not their pets.
     if K.Bool(UnitIsPlayer("target"), true) or K.Bool(UnitPlayerControlled("target"), true) then
         return nil
@@ -323,10 +330,12 @@ local function Target()
     if now >= mobUntil then
         mobFrom = now
     end
-    mobUntil = now + seconds
+    -- It stays while the creature is your target (dropping the target, or
+    -- a fight, takes it off); or, with that switched off, a few seconds.
+    mobUntil = (db.stay ~= false) and math.huge or (now + seconds)
     frame:Show()
     status.mobs = status.mobs + 1
-    -- The zone's type above it, for as long.
+    -- The zone's type above it, for a few seconds.
     ShowZone(now, seconds)
 end
 
@@ -387,6 +396,12 @@ function ns.Refresh()
     end
     if db.mob == false then
         mobUntil = 0
+    elseif db.stay == false then
+        if mobUntil == math.huge then
+            mobUntil = GetTime() + Seconds()
+        end
+    else
+        Target()
     end
 end
 
@@ -412,10 +427,30 @@ K.On("ADDON_LOADED", function(name)
         return
     end
     local first = rawget(_G, "ForeverZonesDB") == nil
+    if first then
+        -- Coming from ArchDruid, where this was the zone and mob type alert:
+        -- its settings and its place on screen come along.
+        local old = rawget(_G, "ArchDruidDB")
+        local alert = type(old) == "table" and old.typeAlert
+        if type(alert) == "table" then
+            local kept = {}
+            for key, value in pairs(DEFAULTS) do
+                if type(alert[key]) == type(value) then
+                    kept[key] = alert[key]
+                end
+            end
+            if type(alert.pos) == "table" and type(alert.pos[1]) == "number" and type(alert.pos[2]) == "number" then
+                kept.pos = { alert.pos[1], alert.pos[2] }
+            end
+            rawset(_G, "ForeverZonesDB", kept)
+            ns.cameFromArchDruid = true
+        end
+    end
     db = K.Settings("ForeverZonesDB", DEFAULTS)
     ns.db = db
     if first then
-        K.Print("zone and mob types will show in the middle of the screen. /fz for settings.")
+        K.Print(ns.cameFromArchDruid and "your zone and mob type settings came over from ArchDruid. /fz for settings."
+            or "zone and mob types will show in the middle of the screen. /fz for settings.")
     end
     C_Timer.After(1, Beat)
 end)
@@ -437,6 +472,10 @@ K.On("PLAYER_REGEN_ENABLED", function()
         local now = GetTime()
         ShowZone(now, Seconds())
         nextRepeat = now + Every()
+    end
+    if db and db.stay ~= false then
+        -- The fight is over and a creature is still your target: its type again.
+        Target()
     end
 end)
 
