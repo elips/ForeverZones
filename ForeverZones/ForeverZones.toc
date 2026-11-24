@@ -2,7 +2,7 @@
 ## Title: ForeverZones
 ## Notes: Shows the type of zone you're in (Forest, Desert, Stronghold...) and the type of creature you target, for WoW: Forever's zone and creature item bonuses.
 ## Author: elips
-## Version: 1.3.0
+## Version: 1.3.1
 ## Category: Combat
 ## IconTexture: Interface\AddOns\ForeverZones\Media\ForeverZones
 ## SavedVariables: ForeverZonesDB
