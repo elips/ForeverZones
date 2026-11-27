@@ -7,6 +7,8 @@ A small addon for **WoW: Forever** that tells you two things, in the middle of t
 
 Works for every class. Out of combat only: nothing shows during a fight.
 
+With ElipsUI installed and a class HUD (ArchDruid, WarLord) wearing a theme, the settings window wears it too: a soft glow of its color along the top, and its color on what's lit, selected or ticked in the settings. Without them, the bronze look.
+
 ## What it does
 
 - The zone's type shows for 5 seconds whenever the type of place changes: a new zone, walking into a town or a dungeon, or passing over places on a flight path.
