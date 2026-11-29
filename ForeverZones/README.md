@@ -25,6 +25,7 @@ With ElipsUI installed and a class HUD (ArchDruid, WarLord) wearing a theme, the
 | `/fz where` | Says in chat what type of place this is, and which names it was found by |
 | `/fz test` | Shows both lines for a few seconds |
 | `/fz move` | A blue box where the lines show: drag it, then `/fz move` again. While you drag, it lines up with the middle of the screen and with the other addons' frames (a green line shows what it lined up with); hold Shift to place it freely. |
+| `/fz probe` | Lists in chat everything the game says about your target's kind (its type, family, race, tooltip lines) and the game's creature-type functions, to find where Forever keeps its finer types |
 | `/fz reset` | Settings and position back to how they came |
 
 ## Settings

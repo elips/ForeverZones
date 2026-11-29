@@ -479,6 +479,123 @@ K.On("PLAYER_REGEN_ENABLED", function()
     end
 end)
 
+------------------------------------------------------------------------------
+-- /fz probe: everything the game says about what kind of creature the
+-- target is, to find where Forever keeps its finer creature types (Orc,
+-- Dwarf, Plant, Swine...) that its items name.
+------------------------------------------------------------------------------
+local function Show(value)
+    if K.IsSecret and K.IsSecret(value) then
+        return "(hidden)"
+    end
+    return tostring(value)
+end
+
+local function All(fn, ...)
+    if type(fn) ~= "function" then
+        return "(no such function)"
+    end
+    local function Pack(...) return select("#", ...), { ... } end
+    local count, result = Pack(pcall(fn, ...))
+    if not result[1] then
+        return "error: " .. Show(result[2])
+    end
+    local out = {}
+    for i = 2, count do
+        out[#out + 1] = Show(result[i])
+    end
+    return #out > 0 and table.concat(out, ", ") or "(nothing)"
+end
+
+function ns.Probe()
+    local lines = {}
+    local function Add(text) lines[#lines + 1] = text end
+    -- 1. The game's functions about creatures (and any "subtype").
+    local names = {}
+    for key, value in pairs(_G) do
+        if type(key) == "string" then
+            if type(value) == "function" and (key:find("Creature") or key:find("ub[Tt]ype")) then
+                names[#names + 1] = key
+            elseif type(value) == "table" and key:find("^C_") then
+                for field, inner in pairs(value) do
+                    if type(field) == "string" and type(inner) == "function"
+                        and (field:find("Creature") or field:find("ub[Tt]ype") or key:find("Creature")) then
+                        names[#names + 1] = key .. "." .. field
+                    end
+                end
+            end
+        end
+    end
+    table.sort(names)
+    Add("functions: " .. (#names > 0 and table.concat(names, " ") or "none"))
+    -- 2. The list of creature types, if the game has one.
+    local info = rawget(_G, "C_CreatureInfo")
+    if type(info) == "table" and type(info.GetCreatureTypeInfo) == "function" then
+        local kinds = {}
+        for id = 1, 80 do
+            local ok, value = pcall(info.GetCreatureTypeInfo, id)
+            if ok and value ~= nil then
+                local name = type(value) == "table" and (value.name or value.creatureTypeName) or value
+                kinds[#kinds + 1] = id .. "=" .. Show(name)
+            end
+        end
+        Add("creature types: " .. (#kinds > 0 and table.concat(kinds, " ") or "none listed"))
+    end
+    -- The game's text names for creature types.
+    local strings = {}
+    for key, value in pairs(_G) do
+        if type(key) == "string" and type(value) == "string" and key:find("CREATURE_TYPE") and #value < 30 then
+            strings[#strings + 1] = key .. "=" .. value
+        end
+    end
+    table.sort(strings)
+    Add("texts: " .. (#strings > 0 and table.concat(strings, " ") or "none"))
+    -- 3. The target.
+    if not UnitExists("target") then
+        Add("no target: target a creature and /fz probe again for its part.")
+    else
+        Add("target: " .. Show(UnitName("target")))
+        for _, name in ipairs({ "UnitCreatureType", "UnitCreatureFamily", "UnitClassification", "UnitRace", "UnitClass",
+            "UnitClassBase", "UnitCreatureSubType", "UnitCreatureSubtype" }) do
+            local fn = rawget(_G, name)
+            if fn then
+                Add("  " .. name .. ": " .. All(fn, "target"))
+            end
+        end
+        for _, name in ipairs(names) do
+            if name:find("^Unit") and not name:find("^UnitCreatureType$") and not name:find("^UnitCreatureFamily$") then
+                Add("  " .. name .. ": " .. All(rawget(_G, name), "target"))
+            end
+        end
+        local tip = rawget(_G, "C_TooltipInfo")
+        if type(tip) == "table" and type(tip.GetUnit) == "function" then
+            local ok, data = pcall(tip.GetUnit, "target")
+            if ok and type(data) == "table" and type(data.lines) == "table" then
+                for i, line in ipairs(data.lines) do
+                    Add(string.format("  tooltip %d: %s%s", i, Show(line.leftText), line.rightText and ("  |  " .. Show(line.rightText)) or ""))
+                end
+            else
+                Add("  tooltip: couldn't read it")
+            end
+        else
+            local tooltip = rawget(_G, "GameTooltip")
+            if tooltip and tooltip.SetUnit then
+                tooltip:SetOwner(UIParent, "ANCHOR_NONE")
+                tooltip:SetUnit("target")
+                for i = 1, tooltip:NumLines() do
+                    local left = rawget(_G, "GameTooltipTextLeft" .. i)
+                    Add(string.format("  tooltip %d: %s", i, Show(left and left:GetText())))
+                end
+                tooltip:Hide()
+            end
+        end
+    end
+    ns.probeLines = lines
+    for _, line in ipairs(lines) do
+        K.Print(line)
+    end
+end
+
 SLASH_FOREVERZONES1 = "/fz"
 SLASH_FOREVERZONES2 = "/foreverzones"
 SlashCmdList["FOREVERZONES"] = function(message)
@@ -498,11 +615,13 @@ SlashCmdList["FOREVERZONES"] = function(message)
         end
     elseif command == "where" or command == "zone" then
         ns.Where()
+    elseif command == "probe" then
+        ns.Probe()
     elseif command == "reset" then
         ns.Reset()
         K.Print("settings and position are back to how they came.")
     elseif command == "help" or command == "?" then
-        K.Print("/fz: settings. /fz where: what type of place this is. /fz test: both lines. /fz move: move them. /fz reset: start over.")
+        K.Print("/fz: settings. /fz where: what type of place this is. /fz test: both lines. /fz move: move them. /fz probe: what the game says about your target's kind. /fz reset: start over.")
     else
         ns.ToggleOptions()
     end
