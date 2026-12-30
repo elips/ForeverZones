@@ -22,8 +22,9 @@ local K = ns.K
 K.title = "ForeverZones"
 
 local DEFAULTS = { zone = true, again = true, mob = true, stay = true, friendly = false, every = 30, seconds = 5, size = 24,
-    icons = true, iconSize = 28 }
+    icons = true, iconSize = 28, targetIcon = true }
 local ICON_SPOT = { "TOPLEFT", "TOPLEFT", 24, -24 }
+local TARGET_SPOT = { "TOPLEFT", "TOPLEFT", 24, -60 }
 local SPOT = { "CENTER", "CENTER", 0, 256 }
 local FADE_IN, FADE_OUT = 0.2, 0.6
 
@@ -422,6 +423,109 @@ local function Target()
 end
 
 ------------------------------------------------------------------------------
+-- The target's icon: its creature type as a picture, beside the biome icons,
+-- up for as long as it's your target (a fight too, when the game lets the
+-- type be read). Mouse over it for the type and the creature's name.
+------------------------------------------------------------------------------
+local targetIcon, targetBox
+local MOB_ART = { Beast = true, Humanoid = true, Undead = true, Elemental = true, Demon = true, Dragonkin = true,
+    Giant = true, Mechanical = true, Critter = true, Aberration = true }
+
+local function BuildTarget()
+    targetIcon = CreateFrame("Frame", "ForeverZonesTargetIcon", UIParent)
+    targetIcon:SetFrameStrata("MEDIUM")
+    targetIcon:EnableMouse(true)
+    targetIcon.art = targetIcon:CreateTexture(nil, "ARTWORK")
+    targetIcon.art:SetAllPoints()
+    K.Place(targetIcon, db.targetPos, TARGET_SPOT)
+    targetIcon:SetScript("OnEnter", function(self)
+        if not self.kind then
+            return
+        end
+        local color = MOBS[self.kind] or ns.OTHER_MOB
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
+        GameTooltip:AddLine(self.kind, color[1], color[2], color[3])
+        if self.who then
+            GameTooltip:AddLine(self.who, 1, 1, 1)
+        end
+        GameTooltip:Show()
+    end)
+    targetIcon:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    targetIcon:Hide()
+end
+
+local function PaintTarget()
+    if not db then
+        return
+    end
+    if db.targetIcon == false then
+        if targetIcon then
+            targetIcon:Hide()
+        end
+        return
+    end
+    if not targetIcon then
+        BuildTarget()
+    end
+    local size = tonumber(db.iconSize) or DEFAULTS.iconSize
+    targetIcon:SetSize(size, size)
+    local moving = targetBox and targetBox:IsShown()
+    local kind = MobType()
+    if not kind and moving then
+        kind = "Beast"
+    end
+    targetIcon.kind = kind
+    local who = UnitName and UnitName("target")
+    targetIcon.who = K.Str(who)
+    if kind then
+        targetIcon.art:SetTexture("Interface\\AddOns\\ForeverZones\\Media\\Mob_" .. (MOB_ART[kind] and kind or "Other"))
+        targetIcon:Show()
+    else
+        targetIcon:Hide()
+    end
+end
+ns.PaintTarget = PaintTarget
+
+-- What creatures' tooltips say, kept to look for Forever's finer kinds (Elves,
+-- Plants, Winged...) the game may show there: the type and the lines under the
+-- name, for the last few hundred creatures you targeted.
+local function Remember()
+    if K.inCombat or not db then
+        return
+    end
+    local kind = MobType()
+    local name = K.Str(UnitName("target"))
+    if not kind or not name then
+        return
+    end
+    local tip = rawget(_G, "C_TooltipInfo")
+    if type(tip) ~= "table" or type(tip.GetUnit) ~= "function" then
+        return
+    end
+    local ok, data = pcall(tip.GetUnit, "target")
+    if not ok or type(data) ~= "table" or type(data.lines) ~= "table" then
+        return
+    end
+    local lines = {}
+    for i = 2, math.min(#data.lines, 6) do
+        local text = K.Str(data.lines[i].leftText)
+        if text and text ~= "" then
+            lines[#lines + 1] = text
+        end
+    end
+    db.seen = db.seen or {}
+    db.seenOrder = db.seenOrder or {}
+    if not db.seen[name] then
+        table.insert(db.seenOrder, name)
+        if #db.seenOrder > 300 then
+            db.seen[table.remove(db.seenOrder, 1)] = nil
+        end
+    end
+    db.seen[name] = { kind = kind, family = K.Str(UnitCreatureFamily and UnitCreatureFamily("target")),
+        race = K.Str(UnitRace and UnitRace("target")), lines = lines }
+end
+
+------------------------------------------------------------------------------
 -- Test, move, where
 ------------------------------------------------------------------------------
 
@@ -465,15 +569,27 @@ function ns.Move(on)
             K.Place(icons, db.iconPos, ICON_SPOT)
         end)
     end
+    if not targetIcon then
+        BuildTarget()
+    end
+    if not targetBox then
+        targetBox = K.DragBox(targetIcon, "", function(x, y)
+            db.targetPos = { x, y }
+            K.Place(targetIcon, db.targetPos, TARGET_SPOT)
+        end)
+    end
     if on then
         frame:Show()
         dragBox:Show()
         iconBox:SetShown(db.icons ~= false)
+        targetBox:SetShown(db.targetIcon ~= false)
     else
         dragBox:Hide()
         iconBox:Hide()
+        targetBox:Hide()
     end
     PaintIcons()
+    PaintTarget()
     return on
 end
 
@@ -490,6 +606,7 @@ end
 function ns.Refresh()
     ApplyFont()
     PaintIcons()
+    PaintTarget()
     if db.zone == false then
         zoneUntil = 0
     end
@@ -516,6 +633,9 @@ function ns.Reset()
     end
     if icons then
         K.Place(icons, db.iconPos, ICON_SPOT)
+    end
+    if targetIcon then
+        K.Place(targetIcon, db.targetPos, TARGET_SPOT)
     end
     ns.Refresh()
 end
@@ -561,6 +681,8 @@ for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "ZONE
     K.On(event, WhereSoon)
 end
 K.On("PLAYER_TARGET_CHANGED", Target)
+K.On("PLAYER_TARGET_CHANGED", PaintTarget)
+K.On("PLAYER_TARGET_CHANGED", function() C_Timer.After(0.3, Remember) end)
 K.On("PLAYER_REGEN_DISABLED", function()
     if dragBox then
         dragBox:Hide()
@@ -568,6 +690,10 @@ K.On("PLAYER_REGEN_DISABLED", function()
     if iconBox then
         iconBox:Hide()
         PaintIcons()
+    end
+    if targetBox then
+        targetBox:Hide()
+        PaintTarget()
     end
     HideAll()
 end)
@@ -697,6 +823,11 @@ function ns.Probe()
         end
     end
     ns.probeLines = lines
+    db.probes = db.probes or {}
+    table.insert(db.probes, lines)
+    while #db.probes > 10 do
+        table.remove(db.probes, 1)
+    end
     for _, line in ipairs(lines) do
         K.Print(line)
     end

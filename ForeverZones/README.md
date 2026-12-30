@@ -49,3 +49,9 @@ Put the `ForeverZones` folder in `World of Warcraft\_forever_\Interface\AddOns\`
 ## Biome icons
 
 A colored picture for each type of place you're in (trees for Forest, a castle for Stronghold, a ghost for Haunted...), always up, even in a fight. They start at the top left; use Move in /fz to place them (they snap to the middle of the screen and to other frames; hold Shift to place them freely). Mouse over one for its name. Switch them off or change their size in /fz.
+
+## Target icon
+
+The creature you target gets an icon too, beside the biome icons: a paw for Beasts, a skull for Undead, a flame for Elementals and so on. It stays while it's your target, in a fight as well when the game lets the type be read. Mouse over it for its type and name; Move places it; switch it off in /fz.
+
+ForeverZones also keeps what the last few hundred creatures' tooltips said (out of combat), to look for Forever's finer kinds (Elves, Plants, Winged...).
