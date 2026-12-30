@@ -22,7 +22,7 @@ local K = ns.K
 K.title = "ForeverZones"
 
 local DEFAULTS = { zone = true, again = true, mob = true, stay = true, friendly = false, every = 30, seconds = 5, size = 24,
-    icons = true, iconSize = 28, targetIcon = true }
+    icons = true, iconSize = 28, targetIcon = true, finer = true }
 local ICON_SPOT = { "TOPLEFT", "TOPLEFT", 24, -24 }
 local TARGET_SPOT = { "TOPLEFT", "TOPLEFT", 24, -60 }
 local SPOT = { "CENTER", "CENTER", 0, 256 }
@@ -368,20 +368,28 @@ end
 -- The mob's type
 ------------------------------------------------------------------------------
 
-local function MobType()
+-- Is the target a creature we speak of?
+local function IsCreature()
     if not K.Bool(UnitExists("target"), false) then
-        return nil
+        return false
     end
     -- Not a corpse.
     local dead = rawget(_G, "UnitIsDead")
     if dead and K.Bool(dead("target"), false) then
-        return nil
+        return false
     end
     -- Not players, and not their pets.
     if K.Bool(UnitIsPlayer("target"), true) or K.Bool(UnitPlayerControlled("target"), true) then
-        return nil
+        return false
     end
     if db.friendly ~= true and not K.Bool(UnitCanAttack("player", "target"), false) then
+        return false
+    end
+    return true
+end
+
+local function MobType()
+    if not IsCreature() then
         return nil
     end
     local get = rawget(_G, "UnitCreatureType")
@@ -396,12 +404,40 @@ local function MobType()
     return kind
 end
 
+-- The target's type (nil for one without, like most plants), its finer
+-- kinds, what they were found by, and its name.
+local function TargetKinds()
+    local kind, name = MobType(), nil
+    if not IsCreature() then
+        return nil, {}, {}, nil
+    end
+    name = K.Str(UnitName("target"))
+    if db.finer == false then
+        return kind, {}, {}, name
+    end
+    local family = UnitCreatureFamily and K.Str(UnitCreatureFamily("target")) or nil
+    local list, by = ns.KindsOf(name, kind, family, ns.Body(name), name and db.told and db.told[name])
+    return kind, list, by, name
+end
+
+-- "Humanoid . Ogre"
+local function MobLine(kind, list)
+    local parts = {}
+    if kind then
+        parts[1] = Hex(MOBS[kind] or ns.OTHER_MOB) .. kind .. "|r"
+    end
+    for _, entry in ipairs(list) do
+        parts[#parts + 1] = Hex(entry.color) .. entry.label .. "|r"
+    end
+    return table.concat(parts, " |cff8a8a8a\194\183|r ")
+end
+
 local function Target()
     if K.inCombat or not db or db.mob == false then
         return
     end
-    local kind = MobType()
-    if not kind then
+    local kind, list = TargetKinds()
+    if not kind and #list == 0 then
         mobUntil = 0
         return
     end
@@ -409,7 +445,7 @@ local function Target()
         Build()
     end
     local now, seconds = GetTime(), Seconds()
-    frame.mob:SetText(Hex(MOBS[kind] or ns.OTHER_MOB) .. kind .. "|r")
+    frame.mob:SetText(MobLine(kind, list))
     if now >= mobUntil then
         mobFrom = now
     end
@@ -430,29 +466,66 @@ end
 local targetIcon, targetBox
 local MOB_ART = { Beast = true, Humanoid = true, Undead = true, Elemental = true, Demon = true, Dragonkin = true,
     Giant = true, Mechanical = true, Critter = true, Aberration = true }
+local FOUND_BY = { you = "You said so.", body = "Worked out from its body.", family = "Worked out from its family.",
+    name = "Worked out from its name." }
 
-local function BuildTarget()
-    targetIcon = CreateFrame("Frame", "ForeverZonesTargetIcon", UIParent)
-    targetIcon:SetFrameStrata("MEDIUM")
-    targetIcon:EnableMouse(true)
-    targetIcon.art = targetIcon:CreateTexture(nil, "ARTWORK")
-    targetIcon.art:SetAllPoints()
-    K.Place(targetIcon, db.targetPos, TARGET_SPOT)
-    targetIcon:SetScript("OnEnter", function(self)
-        if not self.kind then
-            return
+local function TargetTip(button)
+    local item = button.item
+    if not item then
+        return
+    end
+    GameTooltip:SetOwner(button, "ANCHOR_BOTTOMRIGHT")
+    GameTooltip:AddLine(item.label, item.color[1], item.color[2], item.color[3])
+    if targetIcon.who then
+        GameTooltip:AddLine(targetIcon.who, 1, 1, 1)
+    end
+    if item.many then
+        GameTooltip:AddLine("Items with a bonus against " .. item.many .. " should work on it.", 0.7, 0.7, 0.7, true)
+        GameTooltip:AddLine(FOUND_BY[item.by] or "", 0.7, 0.7, 0.7, true)
+    end
+    if db.finer ~= false and targetIcon.who then
+        GameTooltip:AddLine("Right click to set its kinds yourself.", 0.55, 0.55, 0.55, true)
+    end
+    GameTooltip:Show()
+end
+
+local function TargetClick(button, which)
+    local name = targetIcon.who
+    if which ~= "RightButton" or db.finer == false or not name or (targetBox and targetBox:IsShown()) then
+        return
+    end
+    GameTooltip:Hide()
+    ns.KindMenu(button, name, function(key)
+        local by
+        if targetIcon.who == name then
+            by = targetIcon.by[key]
+        else
+            by = db.told and db.told[name] and db.told[name][key]
         end
-        local color = MOBS[self.kind] or ns.OTHER_MOB
-        GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
-        GameTooltip:AddLine(self.kind, color[1], color[2], color[3])
-        if self.who then
-            GameTooltip:AddLine(self.who, 1, 1, 1)
-        end
-        GameTooltip:Show()
+        return by and true or false
     end)
-    targetIcon:SetScript("OnLeave", function() GameTooltip:Hide() end)
+end
+
+local function TargetButton(button)
+    button:EnableMouse(true)
+    button.art = button:CreateTexture(nil, "ARTWORK")
+    button.art:SetAllPoints()
+    button:SetScript("OnEnter", TargetTip)
+    button:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    button:SetScript("OnMouseUp", TargetClick)
+    return button
+end
+
+-- The first icon is the frame that Move places; the finer kinds hang on it.
+local function BuildTarget()
+    targetIcon = TargetButton(CreateFrame("Frame", "ForeverZonesTargetIcon", UIParent))
+    targetIcon:SetFrameStrata("MEDIUM")
+    targetIcon.more, targetIcon.by = {}, {}
+    K.Place(targetIcon, db.targetPos, TARGET_SPOT)
     targetIcon:Hide()
 end
+
+local MEDIA = "Interface\\AddOns\\ForeverZones\\Media\\"
 
 local function PaintTarget()
     if not db then
@@ -469,33 +542,48 @@ local function PaintTarget()
     end
     local size = tonumber(db.iconSize) or DEFAULTS.iconSize
     targetIcon:SetSize(size, size)
-    local moving = targetBox and targetBox:IsShown()
-    local kind = MobType()
-    if not kind and moving then
-        kind = "Beast"
+    local kind, list, by, name = TargetKinds()
+    if not kind and #list == 0 and targetBox and targetBox:IsShown() then
+        kind, list = "Humanoid", db.finer ~= false and { ns.KIND.Ogre } or {}   -- (something to see while you place it)
     end
-    targetIcon.kind = kind
-    local who = UnitName and UnitName("target")
-    targetIcon.who = K.Str(who)
+    local items = {}
     if kind then
-        targetIcon.art:SetTexture("Interface\\AddOns\\ForeverZones\\Media\\Mob_" .. (MOB_ART[kind] and kind or "Other"))
-        targetIcon:Show()
-    else
-        targetIcon:Hide()
+        items[1] = { label = kind, color = MOBS[kind] or ns.OTHER_MOB, art = "Mob_" .. (MOB_ART[kind] and kind or "Other") }
+    end
+    for _, entry in ipairs(list) do
+        items[#items + 1] = { label = entry.label, color = entry.color, many = entry.many, by = by[entry.key],
+            art = "Kind_" .. entry.key }
+    end
+    targetIcon.kind, targetIcon.who, targetIcon.by = kind, name, by
+    targetIcon.items = items
+    for index = 1, math.max(#items, #targetIcon.more + 1) do
+        local button = index == 1 and targetIcon or targetIcon.more[index - 1]
+        if not button then
+            button = TargetButton(CreateFrame("Frame", nil, targetIcon))
+            targetIcon.more[index - 1] = button
+        end
+        button.item = items[index]
+        if index > 1 then
+            button:SetSize(size, size)
+            button:ClearAllPoints()
+            button:SetPoint("LEFT", targetIcon, "LEFT", (index - 1) * (size + 4), 0)
+        end
+        if items[index] then
+            button.art:SetTexture(MEDIA .. items[index].art)
+        end
+        button:SetShown(items[index] ~= nil)
     end
 end
 ns.PaintTarget = PaintTarget
 
--- What creatures' tooltips say, kept to look for Forever's finer kinds (Elves,
--- Plants, Winged...) the game may show there: the type and the lines under the
--- name, for the last few hundred creatures you targeted.
+-- What was made of the last few hundred creatures you targeted (type, finer
+-- kinds, model number, tooltip lines), kept to put the lists right with.
 local function Remember()
     if K.inCombat or not db then
         return
     end
-    local kind = MobType()
-    local name = K.Str(UnitName("target"))
-    if not kind or not name then
+    local kind, list, _, name = TargetKinds()
+    if not name then
         return
     end
     local tip = rawget(_G, "C_TooltipInfo")
@@ -521,7 +609,11 @@ local function Remember()
             db.seen[table.remove(db.seenOrder, 1)] = nil
         end
     end
-    db.seen[name] = { kind = kind, family = K.Str(UnitCreatureFamily and UnitCreatureFamily("target")),
+    local kinds = {}
+    for index, entry in ipairs(list) do
+        kinds[index] = entry.key
+    end
+    db.seen[name] = { kind = kind, kinds = table.concat(kinds, " "), body = ns.Body(name), family = K.Str(UnitCreatureFamily and UnitCreatureFamily("target")),
         race = K.Str(UnitRace and UnitRace("target")), lines = lines }
 end
 
@@ -680,9 +772,31 @@ end)
 for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS" }) do
     K.On(event, WhereSoon)
 end
-K.On("PLAYER_TARGET_CHANGED", Target)
-K.On("PLAYER_TARGET_CHANGED", PaintTarget)
-K.On("PLAYER_TARGET_CHANGED", function() C_Timer.After(0.3, Remember) end)
+-- The body is known a moment later: the kinds again, with it.
+local function BodyFound()
+    PaintTarget()
+    if not K.inCombat and db and db.mob ~= false and frame and mobUntil > GetTime() then
+        local kind, list = TargetKinds()
+        if kind or #list > 0 then
+            frame.mob:SetText(MobLine(kind, list))
+        end
+    elseif mobUntil == 0 then
+        Target()   -- (known by its body alone)
+    end
+    Remember()
+end
+
+K.On("PLAYER_TARGET_CHANGED", function()
+    if not db then
+        return
+    end
+    if db.finer ~= false then
+        ns.LookAtBody(IsCreature() and K.Str(UnitName("target")) or nil, BodyFound)
+    end
+    Target()
+    PaintTarget()
+    C_Timer.After(0.3, Remember)
+end)
 K.On("PLAYER_REGEN_DISABLED", function()
     if dragBox then
         dragBox:Hide()
@@ -691,7 +805,7 @@ K.On("PLAYER_REGEN_DISABLED", function()
         iconBox:Hide()
         PaintIcons()
     end
-    if targetBox then
+    if targetBox and targetBox:IsShown() then
         targetBox:Hide()
         PaintTarget()
     end
@@ -787,6 +901,13 @@ function ns.Probe()
         Add("no target: target a creature and /fz probe again for its part.")
     else
         Add("target: " .. Show(UnitName("target")))
+        local _, list, by, name = TargetKinds()
+        local found = {}
+        for index, entry in ipairs(list) do
+            found[index] = entry.label .. " (" .. tostring(by[entry.key]) .. ")"
+        end
+        Add("  finer kinds: " .. (#found > 0 and table.concat(found, ", ") or "none found"))
+        Add("  body (model number): " .. tostring(ns.Body(name)))
         for _, name in ipairs({ "UnitCreatureType", "UnitCreatureFamily", "UnitClassification", "UnitRace", "UnitClass",
             "UnitClassBase", "UnitCreatureSubType", "UnitCreatureSubtype" }) do
             local fn = rawget(_G, name)
@@ -854,11 +975,31 @@ SlashCmdList["FOREVERZONES"] = function(message)
         ns.Where()
     elseif command == "probe" then
         ns.Probe()
+    elseif command == "kind" then
+        local word = (message or ""):match("^%s*%S+%s+(.-)%s*$")
+        local entry = ns.KindCalled(word)
+        local _, _, by, name = TargetKinds()
+        if not name then
+            K.Print("target a creature first.")
+        elseif word and word:lower() == "forget" then
+            ns.Forget(name)
+            K.Print(name .. ": back to working it out.")
+        elseif not entry then
+            local names = {}
+            for index, one in ipairs(ns.KINDS) do
+                names[index] = one.label
+            end
+            K.Print("/fz kind and one of: " .. table.concat(names, ", ") .. ". Again to take it off; /fz kind forget to undo.")
+        else
+            local yes = not by[entry.key]
+            ns.Tell(name, entry.key, yes)
+            K.Print(name .. (yes and ": now " or ": no longer ") .. entry.label .. ".")
+        end
     elseif command == "reset" then
         ns.Reset()
         K.Print("settings and position are back to how they came.")
     elseif command == "help" or command == "?" then
-        K.Print("/fz: settings. /fz where: what type of place this is. /fz test: both lines. /fz move: move them. /fz probe: what the game says about your target's kind. /fz reset: start over.")
+        K.Print("/fz: settings. /fz where: what type of place this is. /fz test: both lines. /fz move: move them. /fz kind plant: says your target is one (again: isn't). /fz probe: what the game says about your target's kind. /fz reset: start over.")
     else
         ns.ToggleOptions()
     end

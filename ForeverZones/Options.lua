@@ -8,7 +8,7 @@ local window
 
 local function Build()
     local db = ns.db
-    window = K.Window("ForeverZonesOptions", "ForeverZones", 430, 510)
+    window = K.Window("ForeverZonesOptions", "ForeverZones", 430, 534)
     local x, y = 16, -42
     y = K.Para(window, "The type of place you're in (Forest, Desert, Stronghold...) and the type of creature you target (Beast, Undead, Elemental...), in the middle of the screen, for choosing what to wear. Out of combat only.", x, y, 396)
     K.Header(window, "Zone type", x, y)
@@ -48,6 +48,11 @@ local function Build()
         function() return db.targetIcon ~= false end,
         function(checked) db.targetIcon = checked ns.Refresh() end,
         "A picture of the creature's type (a paw for Beasts, a skull for Undead...), up while it's your target. Mouse over it for its type and name. Move places it.")
+    y = y - 24
+    K.Check(window, "Finer kinds too (Ogre, Plant, Winged...)", x, y,
+        function() return db.finer ~= false end,
+        function(checked) db.finer = checked ns.Refresh() end,
+        "The kinds Forever's items name beyond the creature types. The game doesn't tell addons these, so they're worked out from the creature's body, family and name. Right click the icon to set one right.")
     y = y - 24
     K.Check(window, "Keep it up while it's my target", x, y,
         function() return db.stay ~= false end,
