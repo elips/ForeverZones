@@ -25,6 +25,7 @@ With ElipsUI installed and a class HUD (ArchDruid, WarLord) wearing a theme, the
 | `/fz where` | Says in chat what type of place this is, and which names it was found by |
 | `/fz test` | Shows both lines for a few seconds |
 | `/fz move` | A blue box where the lines show: drag it, then `/fz move` again. While you drag, it lines up with the middle of the screen and with the other addons' frames (a green line shows what it lined up with); hold Shift to place it freely. |
+| `/fz kind plant` | Says your target is a Plant (or any other finer kind); again to take it off, `/fz kind forget` to undo |
 | `/fz probe` | Lists in chat everything the game says about your target's kind (its type, family, race, tooltip lines) and the game's creature-type functions, to find where Forever keeps its finer types |
 | `/fz reset` | Settings and position back to how they came |
 
@@ -45,3 +46,23 @@ Creature types are read from the game each time, so they are always right.
 ## Install
 
 Put the `ForeverZones` folder in `World of Warcraft\_forever_\Interface\AddOns\` and restart the game.
+
+## Biome icons
+
+A colored picture for each type of place you're in (trees for Forest, a castle for Stronghold, a ghost for Haunted...), always up, even in a fight. They start at the top left; use Move in /fz to place them (they snap to the middle of the screen and to other frames; hold Shift to place them freely). Mouse over one for its name. Switch them off or change their size in /fz.
+
+## Target icon
+
+The creature you target gets an icon too, beside the biome icons: a paw for Beasts, a skull for Undead, a flame for Elementals and so on. It stays while it's your target, in a fight as well when the game lets the type be read. Mouse over it for its type and name; Move places it; switch it off in /fz.
+
+## Finer kinds
+
+Forever's items name kinds of creature beyond the plain types ("3 times as much damage to Plants", "doubled against Orcs and Ogres"). The target icon shows those too, as extra icons beside the type, and so does the line in the middle of the screen (Humanoid · Ogre). There are 23: Ogre, Orc, Troll, Dwarf, Elf, Furbolg, Murloc, Naga, Satyr, Worgen, Qiraji, Silithid, Titan-forged, Golem, Earth Elemental, Fire Elemental, Plant, Swine, Wolf, Dinosaur, Serpentine, Winged and Aquatic.
+
+**These are worked out, not read from the game.** The game only tells addons the plain type, so ForeverZones goes by the creature's body (every ogre wears the ogre model, whatever it's called), then its pet family, then its name. Mouse over an icon to see which. Some are judgment calls: quilboar count as Swine and crocolisks as Aquatic, for instance, and the game may see it otherwise.
+
+If one is wrong, right click the target icon and tick the right kinds, or type `/fz kind plant` (again to take it off; `/fz kind forget` to undo). It's kept for every creature of that name.
+
+The lists are in `Kinds.lua` (names and families) and `Models.lua` (bodies). Switch the finer kinds off in /fz.
+
+ForeverZones also keeps what it made of the last few hundred creatures you targeted (out of combat), to put the lists right with.
