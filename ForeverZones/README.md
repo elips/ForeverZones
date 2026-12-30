@@ -45,3 +45,7 @@ Creature types are read from the game each time, so they are always right.
 ## Install
 
 Put the `ForeverZones` folder in `World of Warcraft\_forever_\Interface\AddOns\` and restart the game.
+
+## Biome icons
+
+A colored picture for each type of place you're in (trees for Forest, a castle for Stronghold, a ghost for Haunted...), always up, even in a fight. They start at the top left; use Move in /fz to place them (they snap to the middle of the screen and to other frames; hold Shift to place them freely). Mouse over one for its name. Switch them off or change their size in /fz.

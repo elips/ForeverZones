@@ -21,7 +21,9 @@ local K = ns.K
 
 K.title = "ForeverZones"
 
-local DEFAULTS = { zone = true, again = true, mob = true, stay = true, friendly = false, every = 30, seconds = 5, size = 24 }
+local DEFAULTS = { zone = true, again = true, mob = true, stay = true, friendly = false, every = 30, seconds = 5, size = 24,
+    icons = true, iconSize = 28 }
+local ICON_SPOT = { "TOPLEFT", "TOPLEFT", 24, -24 }
 local SPOT = { "CENTER", "CENTER", 0, 256 }
 local FADE_IN, FADE_OUT = 0.2, 0.6
 
@@ -229,10 +231,90 @@ local function HideAll()
     end
 end
 
+------------------------------------------------------------------------------
+-- The biome icons: one picture per type of place you're in, always up (a
+-- fight too), top left to start with. Mouse over one for its name.
+------------------------------------------------------------------------------
+local icons, iconBox
+local shownTypes, shownName = {}, nil
+
+local function IconTip(button)
+    local entry = button.entry
+    if not entry then
+        return
+    end
+    GameTooltip:SetOwner(button, "ANCHOR_BOTTOMRIGHT")
+    GameTooltip:AddLine(entry.label, entry.color[1], entry.color[2], entry.color[3])
+    if shownName then
+        GameTooltip:AddLine(shownName, 1, 1, 1)
+    end
+    GameTooltip:AddLine("Items with " .. entry.label .. " bonuses work here.", 0.7, 0.7, 0.7, true)
+    GameTooltip:Show()
+end
+
+local function BuildIcons()
+    icons = CreateFrame("Frame", "ForeverZonesIcons", UIParent)
+    icons:SetFrameStrata("MEDIUM")
+    icons:SetSize(28, 28)
+    K.Place(icons, db.iconPos, ICON_SPOT)
+    icons.buttons = {}
+end
+
+local function IconButton(index)
+    local button = icons.buttons[index]
+    if button then
+        return button
+    end
+    button = CreateFrame("Frame", nil, icons)
+    button:EnableMouse(true)
+    button.art = button:CreateTexture(nil, "ARTWORK")
+    button.art:SetAllPoints()
+    button:SetScript("OnEnter", IconTip)
+    button:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    icons.buttons[index] = button
+    return button
+end
+
+local function PaintIcons(list, name)
+    shownTypes, shownName = list or shownTypes, name or shownName
+    if db.icons == false then
+        if icons then
+            icons:Hide()
+        end
+        return
+    end
+    if not icons then
+        BuildIcons()
+    end
+    local size = tonumber(db.iconSize) or DEFAULTS.iconSize
+    local moving = iconBox and iconBox:IsShown()
+    local list = shownTypes
+    if #list == 0 and moving then
+        list = { TYPE.forest, TYPE.haunted }   -- (something to see while you place it)
+    end
+    for index, entry in ipairs(list) do
+        local button = IconButton(index)
+        button.entry = entry
+        button:SetSize(size, size)
+        button:ClearAllPoints()
+        button:SetPoint("LEFT", icons, "LEFT", (index - 1) * (size + 4), 0)
+        button.art:SetTexture("Interface\\AddOns\\ForeverZones\\Media\\Biome_" .. entry.key)
+        button:Show()
+    end
+    for index = #list + 1, #icons.buttons do
+        icons.buttons[index]:Hide()
+        icons.buttons[index].entry = nil
+    end
+    icons:SetSize(math.max(1, #list) * (size + 4) - 4, size)
+    icons:SetShown(#list > 0 or moving)
+end
+ns.PaintIcons = PaintIcons
+
 -- Works out where you are. Somewhere of other types than a moment ago (or a
 -- new zone): the line shows, and the half-minute count starts from here.
 local function Where(force)
     local list, matched, name = Here()
+    PaintIcons(list, name)
     local text = ZoneLine(list)
     local key = (name or "") .. "|" .. text
     status.matched = matched
@@ -354,6 +436,10 @@ function ns.Test()
     frame.mob:SetText(Hex(MOBS.Undead) .. "Undead|r")
     mobFrom, mobUntil = now, now + Seconds()
     frame:Show()
+    if #shownTypes == 0 then
+        PaintIcons({ TYPE.forest, TYPE.haunted }, "Test")
+        C_Timer.After(Seconds(), function() PaintIcons({}, nil) Where(true) end)
+    end
 end
 
 -- A blue box where the lines show: drag it. Again (or a fight) puts it away.
@@ -370,12 +456,24 @@ function ns.Move(on)
     if on == nil then
         on = not dragBox:IsShown()
     end
+    if not icons then
+        BuildIcons()
+    end
+    if not iconBox then
+        iconBox = K.DragBox(icons, "", function(x, y)
+            db.iconPos = { x, y }
+            K.Place(icons, db.iconPos, ICON_SPOT)
+        end)
+    end
     if on then
         frame:Show()
         dragBox:Show()
+        iconBox:SetShown(db.icons ~= false)
     else
         dragBox:Hide()
+        iconBox:Hide()
     end
+    PaintIcons()
     return on
 end
 
@@ -391,6 +489,7 @@ end
 
 function ns.Refresh()
     ApplyFont()
+    PaintIcons()
     if db.zone == false then
         zoneUntil = 0
     end
@@ -414,6 +513,9 @@ function ns.Reset()
     end
     if frame then
         K.Place(frame, db.pos, SPOT)
+    end
+    if icons then
+        K.Place(icons, db.iconPos, ICON_SPOT)
     end
     ns.Refresh()
 end
@@ -462,6 +564,10 @@ K.On("PLAYER_TARGET_CHANGED", Target)
 K.On("PLAYER_REGEN_DISABLED", function()
     if dragBox then
         dragBox:Hide()
+    end
+    if iconBox then
+        iconBox:Hide()
+        PaintIcons()
     end
     HideAll()
 end)

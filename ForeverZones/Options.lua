@@ -8,7 +8,7 @@ local window
 
 local function Build()
     local db = ns.db
-    window = K.Window("ForeverZonesOptions", "ForeverZones", 430, 412)
+    window = K.Window("ForeverZonesOptions", "ForeverZones", 430, 486)
     local x, y = 16, -42
     y = K.Para(window, "The type of place you're in (Forest, Desert, Stronghold...) and the type of creature you target (Beast, Undead, Elemental...), in the middle of the screen, for choosing what to wear. Out of combat only.", x, y, 396)
     K.Header(window, "Zone type", x, y)
@@ -27,6 +27,15 @@ local function Build()
         function() return tonumber(db.every) or 30 end,
         function(value) db.every = value end, 5, 15, 300,
         function(value) return value .. " seconds" end)
+    y = y - 34
+    K.Check(window, "Biome icons (top left; Move to place them)", x, y,
+        function() return db.icons ~= false end,
+        function(checked) db.icons = checked ns.Refresh() end,
+        "A colored picture for each type of place you're in, always up, even in a fight. Mouse over one for its name.")
+    y = y - 28
+    K.Stepper(window, "Icon size", x, y,
+        function() return tonumber(db.iconSize) or 28 end,
+        function(value) db.iconSize = value ns.Refresh() end, 2, 16, 64)
     y = y - 34
     K.Header(window, "Creature type", x, y)
     y = y - 22
@@ -63,7 +72,7 @@ local function Build()
             return
         end
         ns.Move()
-    end, "A blue box where the lines show: drag it, then click Move again.")
+    end, "Blue boxes where the lines and the biome icons show: drag them, then click Move again.")
     K.Button(window, "What is this place?", 150, x + 180, y, function() ns.Where() end,
         "Says in chat what type of place this is and which names it was found by.")
 end
