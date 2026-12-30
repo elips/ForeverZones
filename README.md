@@ -55,6 +55,10 @@ A colored picture for each type of place you're in (trees for Forest, a castle f
 
 The creature you target gets an icon too, beside the biome icons: a paw for Beasts, a skull for Undead, a flame for Elementals and so on. It stays while it's your target, in a fight as well when the game lets the type be read. Mouse over it for its type and name; Move places it; switch it off in /fz.
 
+## In dungeons and raids
+
+Inside an instance the game hides every creature's name and type from addons, in or out of a fight: an addon can put them on screen but can't read them. So there the type's icon and line are shown as the game hands them over (the line in one color), and the finer kinds can only go by the creature's body, if the game tells that. Your own `/fz kind` corrections work outside only.
+
 ## Finer kinds
 
 Forever's items name kinds of creature beyond the plain types ("3 times as much damage to Plants", "doubled against Orcs and Ogres"). The target icon shows those too, as extra icons beside the type, and so does the line in the middle of the screen (Humanoid · Ogre). There are 23: Ogre, Orc, Troll, Dwarf, Elf, Furbolg, Murloc, Naga, Satyr, Worgen, Qiraji, Silithid, Titan-forged, Golem, Earth Elemental, Fire Elemental, Plant, Swine, Wolf, Dinosaur, Serpentine, Winged and Aquatic.
@@ -66,3 +70,7 @@ If one is wrong, right click the target icon and tick the right kinds, or type `
 The lists are in `Kinds.lua` (names and families) and `Models.lua` (bodies). Switch the finer kinds off in /fz.
 
 ForeverZones also keeps what it made of the last few hundred creatures you targeted (out of combat), to put the lists right with.
+
+## For other addons
+
+`ForeverZonesAPI` tells what this place and your target are: `Here()` (the keys of the place's types), `Target()` (the plain type and the finer kinds' keys, or nil when hidden), `Places()` and `Kinds()` (every one there is) and `OnChange(fn)`. TrinketSwapper's rules use it.

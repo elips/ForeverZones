@@ -323,6 +323,9 @@ local function Where(force)
         return
     end
     zoneKey, zoneText = key, text
+    if ns.Changed then
+        ns.Changed()
+    end
     if zoneText == "" then
         zoneUntil = 0
     end
@@ -368,6 +371,15 @@ end
 -- The mob's type
 ------------------------------------------------------------------------------
 
+-- Inside a dungeon or a raid the game hides every creature's name and type
+-- from addons, in or out of a fight: they can be put on screen, but not
+-- read. There the type shows as the game hands it over (HiddenType), and the
+-- finer kinds go by the creature's body alone, if the game tells that.
+local function Inside()
+    local fn = rawget(_G, "IsInInstance")
+    return fn and K.Bool(fn(), false) or false
+end
+
 -- Is the target a creature we speak of?
 local function IsCreature()
     if not K.Bool(UnitExists("target"), false) then
@@ -378,11 +390,13 @@ local function IsCreature()
     if dead and K.Bool(dead("target"), false) then
         return false
     end
-    -- Not players, and not their pets.
-    if K.Bool(UnitIsPlayer("target"), true) or K.Bool(UnitPlayerControlled("target"), true) then
+    -- Not players, and not their pets. (Where the game won't say: in a
+    -- dungeon it's taken for a creature, elsewhere it isn't.)
+    local inside = Inside()
+    if K.Bool(UnitIsPlayer("target"), not inside) or K.Bool(UnitPlayerControlled("target"), not inside) then
         return false
     end
-    if db.friendly ~= true and not K.Bool(UnitCanAttack("player", "target"), false) then
+    if db.friendly ~= true and not K.Bool(UnitCanAttack("player", "target"), inside) then
         return false
     end
     return true
@@ -404,16 +418,35 @@ local function MobType()
     return kind
 end
 
+-- The type the game won't let us read: its name and number, for putting on
+-- screen only (nil when it can be read, or there is none).
+local function HiddenType()
+    local ok, kind, id = pcall(UnitCreatureType, "target")
+    if ok and K.IsSecret(kind) then
+        return kind, id
+    end
+    return nil
+end
+
 -- The target's type (nil for one without, like most plants), its finer
--- kinds, what they were found by, and its name.
+-- kinds, what they were found by, and its name; and, for a type that can
+-- only be shown (see HiddenType), its number.
 local function TargetKinds()
     local kind, name = MobType(), nil
     if not IsCreature() then
         return nil, {}, {}, nil
     end
+    local hidden, number = HiddenType()
+    if hidden then
+        kind = hidden
+    end
     name = K.Str(UnitName("target"))
     if db.finer == false then
-        return kind, {}, {}, name
+        return kind, {}, {}, name, number
+    end
+    if hidden then
+        local list, by = ns.KindsOf(name, nil, nil, ns.Body(name), name and db.told and db.told[name])
+        return kind, list, by, name, number
     end
     local family = UnitCreatureFamily and K.Str(UnitCreatureFamily("target")) or nil
     local list, by = ns.KindsOf(name, kind, family, ns.Body(name), name and db.told and db.told[name])
@@ -422,14 +455,17 @@ end
 
 -- "Humanoid . Ogre"
 local function MobLine(kind, list)
-    local parts = {}
+    local line
     if kind then
-        parts[1] = Hex(MOBS[kind] or ns.OTHER_MOB) .. kind .. "|r"
+        -- (A hidden type can be joined to other text, not looked up.)
+        local color = not K.IsSecret(kind) and MOBS[kind] or ns.OTHER_MOB
+        line = Hex(color) .. kind .. "|r"
     end
     for _, entry in ipairs(list) do
-        parts[#parts + 1] = Hex(entry.color) .. entry.label .. "|r"
+        local part = Hex(entry.color) .. entry.label .. "|r"
+        line = line and (line .. " |cff8a8a8a\194\183|r " .. part) or part
     end
-    return table.concat(parts, " |cff8a8a8a\194\183|r ")
+    return line or ""
 end
 
 local function Target()
@@ -476,6 +512,9 @@ local function TargetTip(button)
     end
     GameTooltip:SetOwner(button, "ANCHOR_BOTTOMRIGHT")
     GameTooltip:AddLine(item.label, item.color[1], item.color[2], item.color[3])
+    if item.hidden and db.finer ~= false and #targetIcon.items == 1 then
+        GameTooltip:AddLine("In dungeons and raids the game doesn't tell addons which creature this is, so its finer kind (Orc, Ogre, Plant...) can't be worked out.", 0.7, 0.7, 0.7, true)
+    end
     if targetIcon.who then
         GameTooltip:AddLine(targetIcon.who, 1, 1, 1)
     end
@@ -510,6 +549,11 @@ local function TargetButton(button)
     button:EnableMouse(true)
     button.art = button:CreateTexture(nil, "ARTWORK")
     button.art:SetAllPoints()
+    -- (For a type that can only be shown: a line of text whose one
+    -- "letter" is the picture with the type's number in its name.)
+    button.shown = button:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    button.shown:SetPoint("CENTER")
+    button.shown:Hide()
     button:SetScript("OnEnter", TargetTip)
     button:SetScript("OnLeave", function() GameTooltip:Hide() end)
     button:SetScript("OnMouseUp", TargetClick)
@@ -542,12 +586,19 @@ local function PaintTarget()
     end
     local size = tonumber(db.iconSize) or DEFAULTS.iconSize
     targetIcon:SetSize(size, size)
-    local kind, list, by, name = TargetKinds()
+    local kind, list, by, name, number = TargetKinds()
     if not kind and #list == 0 and targetBox and targetBox:IsShown() then
         kind, list = "Humanoid", db.finer ~= false and { ns.KIND.Ogre } or {}   -- (something to see while you place it)
     end
     local items = {}
-    if kind then
+    if K.IsSecret(kind) then
+        -- (Media/Type_1.tga is a Beast, Type_7.tga a Humanoid... by the
+        -- game's own numbers; the ones that aren't types are blank.)
+        local size = math.floor(size + 0.5)
+        items[1] = { label = kind, color = ns.OTHER_MOB, hidden = true,
+            text = number and string.format("|T%sType_%s:%d:%d|t", MEDIA, number, size, size)
+                or string.format("|T%sMob_Other:%d:%d|t", MEDIA, size, size) }
+    elseif kind then
         items[1] = { label = kind, color = MOBS[kind] or ns.OTHER_MOB, art = "Mob_" .. (MOB_ART[kind] and kind or "Other") }
     end
     for _, entry in ipairs(list) do
@@ -568,8 +619,16 @@ local function PaintTarget()
             button:ClearAllPoints()
             button:SetPoint("LEFT", targetIcon, "LEFT", (index - 1) * (size + 4), 0)
         end
-        if items[index] then
-            button.art:SetTexture(MEDIA .. items[index].art)
+        local item = items[index]
+        if item then
+            local hidden = item.hidden == true
+            button.art:SetShown(not hidden)
+            button.shown:SetShown(hidden)
+            if hidden then
+                button.shown:SetText(item.text)
+            else
+                button.art:SetTexture(MEDIA .. item.art)
+            end
         end
         button:SetShown(items[index] ~= nil)
     end
@@ -775,6 +834,7 @@ end
 -- The body is known a moment later: the kinds again, with it.
 local function BodyFound()
     PaintTarget()
+    ns.Changed()
     if not K.inCombat and db and db.mob ~= false and frame and mobUntil > GetTime() then
         local kind, list = TargetKinds()
         if kind or #list > 0 then
@@ -791,10 +851,11 @@ K.On("PLAYER_TARGET_CHANGED", function()
         return
     end
     if db.finer ~= false then
-        ns.LookAtBody(IsCreature() and K.Str(UnitName("target")) or nil, BodyFound)
+        ns.LookAtBody(IsCreature(), K.Str(UnitName("target")), BodyFound)
     end
     Target()
     PaintTarget()
+    ns.Changed()
     C_Timer.After(0.3, Remember)
 end)
 K.On("PLAYER_REGEN_DISABLED", function()
@@ -980,7 +1041,7 @@ SlashCmdList["FOREVERZONES"] = function(message)
         local entry = ns.KindCalled(word)
         local _, _, by, name = TargetKinds()
         if not name then
-            K.Print("target a creature first.")
+            K.Print(Inside() and "in dungeons and raids the game hides which creature is which, so this only works outside." or "target a creature first.")
         elseif word and word:lower() == "forget" then
             ns.Forget(name)
             K.Print(name .. ": back to working it out.")
@@ -1004,6 +1065,66 @@ SlashCmdList["FOREVERZONES"] = function(message)
         ns.ToggleOptions()
     end
 end
+
+------------------------------------------------------------------------------
+-- For other addons (TrinketSwapper's rules): what this place and the target
+-- are. ForeverZonesAPI.OnChange(fn) calls fn() when either may have changed.
+------------------------------------------------------------------------------
+local listeners = {}
+function ns.Changed()
+    for _, fn in ipairs(listeners) do
+        pcall(fn)
+    end
+end
+
+ForeverZonesAPI = {
+    version = 1,
+    -- Every type of place and finer kind there is: { key, label }, in order.
+    Places = function()
+        local list = {}
+        for index, entry in ipairs(TYPES) do
+            list[index] = { key = entry.key, label = entry.label }
+        end
+        return list
+    end,
+    Kinds = function()
+        local list = {}
+        for index, entry in ipairs(ns.KINDS) do
+            list[index] = { key = entry.key, label = entry.label }
+        end
+        return list
+    end,
+    -- The keys of the types this place is, in order.
+    Here = function()
+        local keys = {}
+        for index, entry in ipairs((Here())) do
+            keys[index] = entry.key
+        end
+        return keys
+    end,
+    -- The target's type and the keys of its finer kinds; nil when it isn't a
+    -- creature you can fight, or the game hides what it is.
+    Target = function()
+        if not db then
+            return nil
+        end
+        local kind, list = TargetKinds()
+        if K.IsSecret(kind) then
+            kind = nil
+        end
+        local keys = {}
+        for index, entry in ipairs(list) do
+            keys[index] = entry.key
+        end
+        if not kind and #keys == 0 then
+            return nil
+        end
+        return kind, keys
+    end,
+    OnChange = function(fn)
+        listeners[#listeners + 1] = fn
+    end,
+}
 
 ns.internals = {
     Here = Here,

@@ -139,8 +139,9 @@ function ns.Body(name)
     return bodyNow or (name and bodyOf[name]) or nil
 end
 
--- Looks at the new target; calls back when its body is known.
-function ns.LookAtBody(name, found)
+-- Looks at the new target (creature: is it one?); calls back when its body is
+-- known. Its name may be missing: in a dungeon the game hides that.
+function ns.LookAtBody(creature, name, found)
     turn = turn + 1
     bodyNow = nil
     local mine = turn
@@ -157,7 +158,7 @@ function ns.LookAtBody(name, found)
         viewer:SetScript("OnModelLoaded", function() loaded = turn end)
     end
     pcall(viewer.ClearModel, viewer)
-    if not name then
+    if not creature then
         return
     end
     -- (What it says before the new one is loaded may still be the last one:
@@ -174,7 +175,9 @@ function ns.LookAtBody(name, found)
         local id = ReadModel()
         if id and (id ~= before or loaded == mine) then
             bodyNow = id
-            bodyOf[name] = id
+            if name then
+                bodyOf[name] = id
+            end
             found()
         end
     end
